@@ -100,6 +100,15 @@ export interface SpeedPdfDesktopApi {
     html: string;
     pageSize: 'a4' | 'letter';
   }) => Promise<Uint8Array>;
+  pdfToDocxNative?: (params: {
+    pdfBytes: Uint8Array;
+    fileName?: string;
+  }) => Promise<{
+    ok: boolean;
+    fallback?: boolean;
+    docxBytes?: Uint8Array;
+    error?: string;
+  }>;
 }
 
 declare global {

@@ -49,4 +49,5 @@ contextBridge.exposeInMainWorld('speedPdfDesktop', {
   submitProtectPrompt: (result) => ipcRenderer.invoke('speedpdf:submit-protect-prompt', result),
   cancelProtectPrompt: () => ipcRenderer.invoke('speedpdf:cancel-protect-prompt'),
   renderHtmlToPdf: (params) => ipcRenderer.invoke('speedpdf:html-to-pdf', params),
+  pdfToDocxNative: (params) => ipcRenderer.invoke('speedpdf:pdf-to-docx', params),
 });

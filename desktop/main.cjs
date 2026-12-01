@@ -2744,3 +2744,69 @@ ipcMain.handle('speedpdf:html-to-pdf', async (_event, params) => {
     await fsp.unlink(tmpHtmlPath).catch(() => {});
   }
 });
+
+function resolvePdf2DocxWorkerExe() {
+  const candidates = [
+    process.resourcesPath ? path.join(process.resourcesPath, 'bin', 'pdf2docx-worker.exe') : null,
+    path.join(__dirname, 'bin', 'pdf2docx-worker.exe'),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+ipcMain.handle('speedpdf:pdf-to-docx', async (_event, params) => {
+  const workerExe = resolvePdf2DocxWorkerExe();
+  if (!workerExe) {
+    return { ok: false, fallback: true };
+  }
+
+  const rawBytes = params?.pdfBytes;
+  if (!rawBytes || typeof rawBytes.byteLength !== 'number' || rawBytes.byteLength === 0) {
+    return { ok: false, error: 'Archivo PDF vacío para convertir a Word.' };
+  }
+
+  const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const tmpDir = app.getPath('temp');
+  const tmpPdfPath = path.join(tmpDir, `speedpdf_in_${stamp}.pdf`);
+  const tmpDocxPath = path.join(tmpDir, `speedpdf_out_${stamp}.docx`);
+
+  try {
+    await fsp.writeFile(tmpPdfPath, Buffer.from(rawBytes));
+
+    await new Promise((resolve, reject) => {
+      execFile(
+        workerExe,
+        [tmpPdfPath, tmpDocxPath],
+        { windowsHide: true, timeout: 180000, maxBuffer: 8 * 1024 * 1024 },
+        (err, _stdout, stderr) => {
+          if (err) {
+            const detail = typeof stderr === 'string' && stderr.trim() ? stderr.trim() : err.message;
+            reject(new Error(detail));
+            return;
+          }
+          resolve();
+        }
+      );
+    });
+
+    const outBuffer = await fsp.readFile(tmpDocxPath);
+    return { ok: true, docxBytes: new Uint8Array(outBuffer) };
+  } catch (err) {
+    appendCrashLog('pdf-to-docx', err);
+    return {
+      ok: false,
+      fallback: true,
+      error: err instanceof Error ? err.message : 'No se pudo convertir el PDF con el motor nativo.',
+    };
+  } finally {
+    await fsp.unlink(tmpPdfPath).catch(() => {});
+    await fsp.unlink(tmpDocxPath).catch(() => {});
+  }
+});

@@ -112,6 +112,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path "desktop/renderer" | Out-Null
           Copy-Item -Recurse -Force "dist\*" "desktop/renderer"
 
+      - name: Setup Python for pdf2docx worker
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Build pdf2docx standalone worker (.exe)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r desktop/worker/requirements.txt
+          pyinstaller --onefile --noconsole --name pdf2docx-worker --distpath desktop/bin desktop/worker/pdf2docx_worker.py
+
       - name: Install Electron desktop dependencies
         working-directory: desktop
         run: npm install

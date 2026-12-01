@@ -2,7 +2,6 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
-  HeadingLevel,
   ISectionOptions,
   ImageRun,
   Packer,
@@ -116,7 +115,7 @@ function buildLinePlainText(line: ExtractedLine): string {
 
 function buildLineRuns(
   line: ExtractedLine,
-  medianBodyPt: number,
+  _medianBodyPt: number,
   options: { isHeading?: boolean; forceColorHex?: string } = {}
 ): TextRun[] {
   const sorted = [...line.spans].sort((a, b) => a.x0 - b.x0);
@@ -138,9 +137,8 @@ function buildLineRuns(
     const runText = `${prefix}${span.text}`;
     if (!runText) continue;
 
-    const effectiveSizePt =
-      Math.abs(span.fontSize - medianBodyPt) <= 0.65 ? medianBodyPt : span.fontSize;
-    const halfPts = Math.max(13, Math.min(84, Math.round(effectiveSizePt * 2)));
+    // Preservar el tamaño real de la fuente del PDF sin redondearlo a una mediana global
+    const halfPts = Math.max(10, Math.min(144, Math.round(span.fontSize * 2)));
     const color = options.forceColorHex || span.colorHex || '1E293B';
 
     runs.push(
@@ -222,7 +220,6 @@ function renderProseLinesToParagraphs(
     if (line.avgFontSize >= medianBodyPt * 1.38 && plainLine.length < 130) {
       out.push(
         new Paragraph({
-          heading: HeadingLevel.HEADING_1,
           alignment: isCentered
             ? AlignmentType.CENTER
             : isRightAligned
@@ -232,7 +229,6 @@ function renderProseLinesToParagraphs(
           shading: paragraphShading,
           spacing: { before: 140, after: 80 },
           children: buildLineRuns(line, medianBodyPt, {
-            isHeading: true,
             forceColorHex: contrastColor,
           }),
         })
@@ -244,7 +240,6 @@ function renderProseLinesToParagraphs(
     if (line.avgFontSize >= medianBodyPt * 1.15 && plainLine.length < 150) {
       out.push(
         new Paragraph({
-          heading: HeadingLevel.HEADING_2,
           alignment: isCentered
             ? AlignmentType.CENTER
             : isRightAligned
@@ -254,7 +249,6 @@ function renderProseLinesToParagraphs(
           shading: paragraphShading,
           spacing: { before: 110, after: 60 },
           children: buildLineRuns(line, medianBodyPt, {
-            isHeading: true,
             forceColorHex: contrastColor,
           }),
         })
@@ -272,7 +266,7 @@ function renderProseLinesToParagraphs(
     while (!isCentered && !isRightAligned && i + 1 < lines.length) {
       const nextLine = lines[i + 1];
       const verticalGap = nextLine.ty - currentLine.ty;
-      const maxNormalStep = Math.max(currentLine.avgFontSize, nextLine.avgFontSize) * 1.62;
+      const maxNormalStep = Math.max(currentLine.avgFontSize, nextLine.avgFontSize) * 1.55;
       const nextPlain = buildLinePlainText(nextLine);
       const nextIsHeading =
         nextLine.avgFontSize >= medianBodyPt * 1.15 && nextPlain.length < 150;
@@ -280,13 +274,13 @@ function renderProseLinesToParagraphs(
 
       const sameStartIndent = isBullet
         ? nextLine.minX >= line.minX - 6 && nextLine.minX <= line.minX + 26
-        : Math.abs(nextLine.minX - line.minX) <= 14;
-      const sameFontScale = Math.abs(nextLine.avgFontSize - currentLine.avgFontSize) <= 1.5;
+        : Math.abs(nextLine.minX - line.minX) <= 8;
+      const sameFontScale = Math.abs(nextLine.avgFontSize - currentLine.avgFontSize) <= 0.8;
 
-      // Verificar si la línea actual realmente llegó cerca del borde derecho del bloque
-      // (si terminó muy corta y no es parte de un párrafo ya en curso, es un salto intencional como dirección o firma)
+      // Solo unir líneas cuando la línea actual realmente alcanzó el borde derecho del bloque
+      // (evita pegar líneas independientes o campos cortos en un solo bloque corrido)
       const currentReachedNearEdge =
-        currentLine.maxX >= blockRight - Math.max(36, currentLine.avgFontSize * 5.2);
+        currentLine.maxX >= blockRight - Math.max(32, currentLine.avgFontSize * 4.5);
       const nextRightMargin = Math.max(0, blockRight - nextLine.maxX);
       const nextNotRightAligned = !(nextRightMargin <= 16 && nextLine.minX - region.x0 > blockWidth * 0.45);
 
@@ -298,7 +292,7 @@ function renderProseLinesToParagraphs(
         !nextIsHeading &&
         !nextIsBullet &&
         nextNotRightAligned &&
-        (currentReachedNearEdge || plainLine.length >= 52)
+        currentReachedNearEdge
       ) {
         const lastRunColor = contrastColor || nextLine.spans[0]?.colorHex || '1E293B';
         mergedRuns.push(
@@ -533,6 +527,39 @@ export async function pdfToDocx(
   const fidelityMode = settings.fidelityMode ?? 'editable';
 
   try {
+    if (fidelityMode === 'editable') {
+      const bridge = getDesktopBridge();
+      if (bridge?.pdfToDocxNative) {
+        onProgress({
+          active: true,
+          percent: 18,
+          stage: `Convirtiendo ${file.name} con motor nativo de alta fidelidad...`,
+          currentPage: 1,
+          totalPages,
+        });
+        const nativeRes = await bridge.pdfToDocxNative({
+          pdfBytes: sourceBytes,
+          fileName: file.name,
+        });
+        if (nativeRes.ok && nativeRes.docxBytes && nativeRes.docxBytes.byteLength > 0) {
+          onProgress({
+            active: false,
+            percent: 100,
+            stage: 'Completado',
+            currentPage: totalPages,
+            totalPages,
+          });
+          return {
+            blob: new Blob([new Uint8Array(nativeRes.docxBytes)], {
+              type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            }),
+            fileName: `${stripExtension(file.name)}_a_word.docx`,
+            pageCount: totalPages,
+          };
+        }
+      }
+    }
+
     if (fidelityMode === 'visual') {
       const sections: ISectionOptions[] = [];
 
