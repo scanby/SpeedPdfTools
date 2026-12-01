@@ -181,6 +181,7 @@ export function OrganizePagesGrid({
 
   const handleDropzoneDragLeave = (e: DragEvent<HTMLDivElement>) => {
     if (isInternalPageDrag(e)) return;
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     e.preventDefault();
     setIsExternalDragging(false);
   };

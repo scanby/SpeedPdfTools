@@ -117,6 +117,20 @@ function releaseCanvas(canvas: HTMLCanvasElement): void {
 
 type PdfDocHandle = Awaited<ReturnType<typeof openPdfDocument>['promise']>;
 type PdfPageHandle = Awaited<ReturnType<PdfDocHandle['getPage']>>;
+type PdfLoadingTaskHandle = ReturnType<typeof openPdfDocument>;
+
+async function safeDestroyPdf(
+  pdf: PdfDocHandle | null | undefined,
+  loadingTask: PdfLoadingTaskHandle | null | undefined
+): Promise<void> {
+  await Promise.race([
+    Promise.allSettled([
+      pdf ? pdf.cleanup().catch(() => {}) : Promise.resolve(),
+      loadingTask ? loadingTask.destroy().catch(() => {}) : Promise.resolve(),
+    ]),
+    new Promise((resolve) => setTimeout(resolve, 1200)),
+  ]);
+}
 
 export function computeClampedRenderViewport(
   page: PdfPageHandle,
@@ -249,13 +263,7 @@ export async function rebuildCleanPdfViaPdfJs(
 
     return outDoc;
   } finally {
-    await Promise.race([
-      Promise.allSettled([
-        srcPdf.cleanup().catch(() => {}),
-        loadingTask.destroy().catch(() => {}),
-      ]),
-      new Promise((resolve) => setTimeout(resolve, 1500)),
-    ]);
+    await safeDestroyPdf(srcPdf, loadingTask);
   }
 }
 
@@ -337,8 +345,7 @@ export async function inspectPdfFile(file: File): Promise<{
 
     return { pageCount, thumbnailUrl };
   } finally {
-    await pdf.cleanup();
-    await loadingTask.destroy();
+    await safeDestroyPdf(pdf, loadingTask);
   }
 }
 
@@ -366,10 +373,7 @@ export async function inspectPdfProtection(
   try {
     return { requiresOpenPassword: false, pageCount: pdf.numPages };
   } finally {
-    await Promise.race([
-      Promise.allSettled([pdf.cleanup(), loadingTask.destroy()]),
-      new Promise((resolve) => setTimeout(resolve, 1000)),
-    ]);
+    await safeDestroyPdf(pdf, loadingTask);
   }
 }
 
@@ -778,8 +782,7 @@ export async function compressPdf(
       pageCount: totalPages,
     };
   } finally {
-    await srcPdf.cleanup();
-    await loadingTask.destroy();
+    await safeDestroyPdf(srcPdf, loadingTask);
   }
 }
 
@@ -1051,8 +1054,7 @@ export async function pdfToImages(
     onProgress({ active: false, percent: 100, stage: 'Completado', currentPage: totalPages, totalPages });
     return individualOutputs;
   } finally {
-    await pdf.cleanup();
-    await loadingTask.destroy();
+    await safeDestroyPdf(pdf, loadingTask);
   }
 }
 
@@ -1236,8 +1238,7 @@ export async function getPdfPageCount(file: File): Promise<number> {
   try {
     return pdf.numPages;
   } finally {
-    await pdf.cleanup();
-    await loadingTask.destroy();
+    await safeDestroyPdf(pdf, loadingTask);
   }
 }
 
@@ -1314,13 +1315,7 @@ export async function openPdfForOrganizerAndRenderThumbnails(
     flushBatch();
     return totalPages;
   } finally {
-    await Promise.race([
-      Promise.allSettled([
-        pdf.cleanup().catch(() => {}),
-        loadingTask.destroy().catch(() => {}),
-      ]),
-      new Promise((resolve) => setTimeout(resolve, 1500)),
-    ]);
+    await safeDestroyPdf(pdf, loadingTask);
   }
 }
 

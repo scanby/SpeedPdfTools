@@ -382,6 +382,7 @@ export default function App() {
   };
 
   const handleSelectSection = (section: AppSection) => {
+    if (progress.active) return;
     setActiveSection(section);
     if (
       section === 'workspace' &&
@@ -399,6 +400,7 @@ export default function App() {
   };
 
   const handleSelectTool = (tool: PdfToolId) => {
+    if (progress.active) return;
     setActiveTool(tool);
     setErrorMessage(null);
     setContextBanner(null);
@@ -615,6 +617,7 @@ export default function App() {
     for (const sf of organizerFiles) {
       const cache = organizerThumbCacheRef.current.get(sf.id) ?? {};
       for (let pageNum = 1; pageNum <= sf.pageCount; pageNum++) {
+        const cachedThumb = cache[pageNum];
         rebuilt.push({
           id: crypto.randomUUID(),
           sourceFileId: sf.id,
@@ -622,7 +625,12 @@ export default function App() {
           colorIndex: sf.colorIndex,
           originalPageNumber: pageNum,
           rotation: 0,
-          thumbnailUrl: cache[pageNum],
+          thumbnailUrl: cachedThumb,
+          thumbnailStatus: cachedThumb
+            ? 'ready'
+            : organizerLoadingCount > 0
+            ? 'loading'
+            : 'failed',
         });
       }
     }
@@ -1049,15 +1057,29 @@ export default function App() {
     );
 
     for (const item of pdfItems) {
+      let res: Awaited<ReturnType<typeof unlockPdf>>;
       try {
         const passwordOverride = passwordsById[item.id] ?? unlockSettings.password;
-        const res = await unlockPdf(
+        res = await unlockPdf(
           item.file,
           unlockSettings,
           setProgress,
           item.rotation ?? 0,
           passwordOverride
         );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Error al desproteger.';
+        if (/contraseñ|password|clave/i.test(msg)) {
+          failedItems.push({ id: item.id, name: item.name });
+          if (!firstPasswordErr) firstPasswordErr = msg;
+          continue;
+        }
+        setProgress({ active: false, percent: 0, stage: '' });
+        setErrorMessage(msg);
+        return;
+      }
+
+      try {
         const shouldEncrypt = encryptOutput;
         const finalBlob = shouldEncrypt
           ? await encryptBlobLocal(res.blob, vaultPassword, res.fileName)
@@ -1083,15 +1105,10 @@ export default function App() {
           createdAt: Date.now(),
         });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Error al desproteger.';
-        if (/contraseñ|password|clave/i.test(msg)) {
-          failedItems.push({ id: item.id, name: item.name });
-          if (!firstPasswordErr) firstPasswordErr = msg;
-        } else {
-          setProgress({ active: false, percent: 0, stage: '' });
-          setErrorMessage(msg);
-          return;
-        }
+        const msg = err instanceof Error ? err.message : 'Error al cifrar la salida.';
+        setProgress({ active: false, percent: 0, stage: '' });
+        setErrorMessage(msg);
+        return;
       }
     }
 
@@ -1115,6 +1132,11 @@ export default function App() {
   };
 
   const handleExecuteActiveTool = async () => {
+    if ((activeTool === 'vault' || encryptOutput) && vaultPassword.trim().length < 4) {
+      setErrorMessage('La contraseña local AES-256 debe tener al menos 4 caracteres.');
+      return;
+    }
+
     if (activeTool !== 'unlock') {
       await executeToolWithItems(activeTool, queue);
       return;
@@ -1741,6 +1763,18 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (!isShellModalOpen && !isUpdateModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsShellModalOpen(false);
+        setIsUpdateModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isShellModalOpen, isUpdateModalOpen]);
+
   const currentMeta = TOOL_METADATA[activeTool];
   const totalQueueBytes = useMemo(() => queue.reduce((sum, q) => sum + q.size, 0), [queue]);
 
@@ -1924,6 +1958,9 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Integración con Explorador de Windows"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsShellModalOpen(false);
+          }}
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl">
@@ -2101,6 +2138,9 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Buscar actualizaciones de SPEED.PDF"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsUpdateModalOpen(false);
+          }}
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div className="w-full max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 shadow-2xl">

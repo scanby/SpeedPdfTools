@@ -21,6 +21,7 @@ export function OutputPanel({
 }: OutputPanelProps) {
   const [previewItem, setPreviewItem] = useState<ProcessedOutput | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isZipping, setIsZipping] = useState(false);
 
   useEffect(() => {
     if (!previewItem) {
@@ -34,6 +35,17 @@ export function OutputPanel({
     };
   }, [previewItem]);
 
+  useEffect(() => {
+    if (!previewItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewItem(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewItem]);
+
   const canPreview = (item: ProcessedOutput) =>
     !item.encrypted &&
     (item.mimeType === 'application/pdf' ||
@@ -41,13 +53,19 @@ export function OutputPanel({
       item.mimeType === 'image/png');
 
   const handleDownloadAllZip = async () => {
-    const zip = new JSZip();
-    outputs.forEach((item, index) => {
-      const name = item.fileName || `archivo_${index + 1}.pdf`;
-      zip.file(name, item.blob);
-    });
-    const zipBlob = await zip.generateAsync({ type: 'blob' });
-    triggerBlobDownload(zipBlob, 'SPEED_PDF_resultados.zip');
+    if (isZipping) return;
+    setIsZipping(true);
+    try {
+      const zip = new JSZip();
+      outputs.forEach((item, index) => {
+        const name = item.fileName || `archivo_${index + 1}.pdf`;
+        zip.file(name, item.blob);
+      });
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      triggerBlobDownload(zipBlob, 'SPEED_PDF_resultados.zip');
+    } finally {
+      setIsZipping(false);
+    }
   };
 
   return (
@@ -96,13 +114,14 @@ export function OutputPanel({
               {outputs.length > 1 && (
                 <button
                   type="button"
+                  disabled={isZipping}
                   onClick={() => {
                     void handleDownloadAllZip();
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Archive className="w-3.5 h-3.5" />
-                  <span>Descargar todos (.zip)</span>
+                  <span>{isZipping ? 'Empaquetando ZIP...' : 'Descargar todos (.zip)'}</span>
                 </button>
               )}
               <button
@@ -188,6 +207,9 @@ export function OutputPanel({
           role="dialog"
           aria-modal="true"
           aria-label={`Vista previa de ${previewItem.fileName}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewItem(null);
+          }}
           className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div className="w-full max-w-4xl h-[82vh] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">

@@ -143,6 +143,7 @@ export function ToolSettingsPanel({
 }: ToolSettingsPanelProps) {
   const [showUnlockPassword, setShowUnlockPassword] = useState(false);
   const [showProtectPassword, setShowProtectPassword] = useState(false);
+  const [showVaultPassword, setShowVaultPassword] = useState(false);
   const [confirmOpenPassword, setConfirmOpenPassword] = useState('');
 
   const applyPreset = (preset: (typeof COMPRESSION_PRESETS)[number]) => {
@@ -199,12 +200,34 @@ export function ToolSettingsPanel({
     protectSettings.openPassword.trim().length === 0 &&
     protectSettings.ownerPassword.trim().length === 0;
 
+  const needsVaultPassword =
+    (activeTool === 'vault' || encryptOutput) && vaultPassword.trim().length < 4;
+
   const isDisabled =
     isProcessing ||
     (activeTool === 'organize' ? organizerPageCount === 0 : !hasFiles) ||
     (activeTool === 'merge' && fileCount < 2) ||
     (activeTool === 'protect' && (protectMissingPassword || protectOpenMismatch)) ||
-    ((activeTool === 'vault' || encryptOutput) && vaultPassword.trim().length < 4);
+    needsVaultPassword;
+
+  const disabledHint = (() => {
+    if (isProcessing) return null;
+    if (activeTool === 'organize' && organizerPageCount === 0) return null;
+    if (activeTool !== 'organize' && !hasFiles) return null;
+    if (activeTool === 'merge' && fileCount < 2) {
+      return 'Carga al menos 2 archivos PDF para unir.';
+    }
+    if (activeTool === 'protect' && protectOpenMismatch) {
+      return 'Las contraseñas de apertura no coinciden.';
+    }
+    if (activeTool === 'protect' && protectMissingPassword) {
+      return 'Ingresa una contraseña de apertura o de permisos.';
+    }
+    if (needsVaultPassword) {
+      return 'La contraseña local AES-256 requiere al menos 4 caracteres.';
+    }
+    return null;
+  })();
 
   return (
     <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-5">
@@ -1003,26 +1026,44 @@ export function ToolSettingsPanel({
           )}
 
           {(activeTool === 'vault' || encryptOutput) && (
-            <input
-              type="password"
-              value={vaultPassword}
-              onChange={(e) => onChangeVaultPassword(e.target.value)}
-              placeholder="Contraseña local (mín. 4 caracteres)"
-              aria-label="Contraseña de cifrado local"
-              className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 w-64 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
+            <div className="relative">
+              <input
+                type={showVaultPassword ? 'text' : 'password'}
+                value={vaultPassword}
+                onChange={(e) => onChangeVaultPassword(e.target.value)}
+                placeholder="Contraseña local (mín. 4 caracteres)"
+                aria-label="Contraseña de cifrado local"
+                autoComplete="off"
+                className="pl-3 pr-9 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 w-64 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              <button
+                type="button"
+                onClick={() => setShowVaultPassword((prev) => !prev)}
+                aria-label={showVaultPassword ? 'Ocultar contraseña local' : 'Mostrar contraseña local'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                {showVaultPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           )}
         </div>
 
-        <button
-          type="button"
-          disabled={isDisabled}
-          onClick={onExecute}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-        >
-          <Play className="w-4 h-4 shrink-0" />
-          <span>{isProcessing ? 'Procesando...' : actionLabel}</span>
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:justify-end">
+          {disabledHint && (
+            <span className="text-[11px] text-amber-700 dark:text-amber-300">
+              {disabledHint}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={isDisabled}
+            onClick={onExecute}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Play className="w-4 h-4 shrink-0" />
+            <span>{isProcessing ? 'Procesando...' : actionLabel}</span>
+          </button>
+        </div>
       </div>
     </section>
   );

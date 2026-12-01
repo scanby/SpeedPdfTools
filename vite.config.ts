@@ -31,8 +31,8 @@ function copyDirRecursive(srcDir: string, destDir: string): void {
 }
 
 function pdfjsAssetsPlugin(): Plugin {
-  const pkgRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
-  let outDir = path.resolve(__dirname, 'dist');
+  const pkgRoot = path.resolve(import.meta.dirname, 'node_modules/pdfjs-dist');
+  let outDir = path.resolve(import.meta.dirname, 'dist');
 
   return {
     name: 'speedpdf-pdfjs-assets',
@@ -82,7 +82,7 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

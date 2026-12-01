@@ -1,5 +1,5 @@
 import { AlertCircle, Eye, EyeOff, KeyRound, Lock, X } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 
 export interface UnlockModalFileEntry {
   id: string;
@@ -32,6 +32,16 @@ export function UnlockPasswordsModal({
   const [visibleMap, setVisibleMap] = useState<Record<string, boolean>>({});
 
   const isMulti = files.length > 1;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();

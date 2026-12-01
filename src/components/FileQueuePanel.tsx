@@ -54,6 +54,7 @@ export function FileQueuePanel({
 
   const handleDropzoneDragLeave = (e: DragEvent<HTMLDivElement>) => {
     if (isInternalCardDrag(e)) return;
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     e.preventDefault();
     setIsExternalDragging(false);
   };
