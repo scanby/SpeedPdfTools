@@ -912,11 +912,17 @@ export default function App() {
         }
         for (const item of pdfItems) {
           const res = await pdfToDocx(item.file, wordSettings, reportProgress);
+          const engineTag =
+            res.engineUsed === 'pdf2docx'
+              ? 'motor pdf2docx'
+              : res.engineUsed === 'visual'
+              ? 'fidelidad visual 1:1'
+              : 'motor JS';
           const out = await maybeEncrypt(
             res.blob,
             res.fileName,
             item.size,
-            `Convertido a Word (.docx · ${res.pageCount} pág.)`,
+            `Convertido a Word (.docx · ${engineTag} · ${res.pageCount} pág.)`,
             res.pageCount
           );
           createdOutputs.push(out);

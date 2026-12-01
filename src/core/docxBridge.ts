@@ -513,7 +513,12 @@ export async function pdfToDocx(
   file: File,
   settings: WordConversionSettings,
   onProgress: (state: ProgressState) => void
-): Promise<{ blob: Blob; fileName: string; pageCount: number }> {
+): Promise<{
+  blob: Blob;
+  fileName: string;
+  pageCount: number;
+  engineUsed: 'pdf2docx' | 'visual' | 'js';
+}> {
   const sourceBytes = new Uint8Array(await file.arrayBuffer());
   const loadingTask = openPdfDocument(sourceBytes);
   let pdf: Awaited<ReturnType<typeof openPdfDocument>['promise']>;
@@ -555,7 +560,11 @@ export async function pdfToDocx(
             }),
             fileName: `${stripExtension(file.name)}_a_word.docx`,
             pageCount: totalPages,
+            engineUsed: 'pdf2docx',
           };
+        }
+        if (nativeRes.error) {
+          console.warn('[SPEED.PDF] Motor nativo pdf2docx no disponible, usando respaldo JS:', nativeRes.error);
         }
       }
     }
@@ -659,6 +668,7 @@ export async function pdfToDocx(
         blob,
         fileName: `${stripExtension(file.name)}_a_word.docx`,
         pageCount: totalPages,
+        engineUsed: 'visual',
       };
     }
 
@@ -853,6 +863,7 @@ export async function pdfToDocx(
       blob,
       fileName: `${stripExtension(file.name)}_a_word.docx`,
       pageCount: totalPages,
+      engineUsed: 'js',
     };
   } finally {
     await Promise.race([
