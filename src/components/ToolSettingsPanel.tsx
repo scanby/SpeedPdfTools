@@ -230,21 +230,19 @@ export function ToolSettingsPanel({
   })();
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h3 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
-            Ajustes de procesamiento local
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Configura los parámetros antes de ejecutar en memoria segura del dispositivo
-          </p>
-        </div>
+    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 sm:p-5 space-y-5">
+      <div className="pb-3.5 border-b border-slate-200 dark:border-slate-800">
+        <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+          Ajustes y ejecución
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Configura los parámetros locales antes de procesar
+        </p>
       </div>
 
       {activeTool === 'compress' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {COMPRESSION_PRESETS.map((preset) => {
               const active = compression.preset === preset.id;
               return (
@@ -268,7 +266,7 @@ export function ToolSettingsPanel({
           </div>
 
           {!compression.structuralOnly && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            <div className="grid grid-cols-1 gap-3.5 pt-1">
               <label className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-300">
@@ -356,7 +354,7 @@ export function ToolSettingsPanel({
       )}
 
       {activeTool === 'merge' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-3.5">
           <label className="space-y-1.5">
             <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Nombre del PDF unificado
@@ -385,7 +383,7 @@ export function ToolSettingsPanel({
       )}
 
       {activeTool === 'organize' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-3.5">
           <label className="space-y-1.5">
             <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Nombre del PDF organizado
@@ -476,7 +474,7 @@ export function ToolSettingsPanel({
       )}
 
       {activeTool === 'pdf-to-img' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="space-y-1.5">
             <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Formato de salida
@@ -553,7 +551,7 @@ export function ToolSettingsPanel({
       )}
 
       {activeTool === 'img-to-pdf' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <label className="space-y-1.5">
             <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Tamaño de página
@@ -633,7 +631,7 @@ export function ToolSettingsPanel({
       {(activeTool === 'pdf-to-word' || activeTool === 'word-to-pdf') && (
         <div className="space-y-4">
           {activeTool === 'pdf-to-word' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-2.5">
               <button
                 type="button"
                 onClick={() =>
@@ -671,7 +669,7 @@ export function ToolSettingsPanel({
           )}
 
           {(activeTool === 'word-to-pdf' || wordSettings.fidelityMode !== 'visual') && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <label className="space-y-1.5">
                 <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Tamaño base de página
@@ -733,7 +731,7 @@ export function ToolSettingsPanel({
 
       {activeTool === 'batch-to-pdf' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-2.5">
             <button
               type="button"
               onClick={() => onChangeBatchConvertMode('single-pdf')}
@@ -791,7 +789,7 @@ export function ToolSettingsPanel({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-3.5">
             <label className="space-y-1.5">
               <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Contraseña para abrir el PDF
@@ -919,7 +917,7 @@ export function ToolSettingsPanel({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3.5">
             <label className="space-y-1.5">
               <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Contraseña de apertura (si el PDF la solicita)
@@ -1010,8 +1008,8 @@ export function ToolSettingsPanel({
       )}
 
       {/* Local AES-256-GCM Encryption Security Footer */}
-      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3.5">
+        <div className="flex flex-col gap-2.5">
           {activeTool !== 'vault' && (
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
@@ -1020,7 +1018,7 @@ export function ToolSettingsPanel({
                 onChange={(e) => onChangeEncryptOutput(e.target.checked)}
                 className="rounded border-slate-300 dark:border-slate-700 accent-blue-600"
               />
-              <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span>Cifrar resultado con AES-256 local (.speedvault)</span>
             </label>
           )}
@@ -1034,7 +1032,7 @@ export function ToolSettingsPanel({
                 placeholder="Contraseña local (mín. 4 caracteres)"
                 aria-label="Contraseña de cifrado local"
                 autoComplete="off"
-                className="pl-3 pr-9 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 w-64 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="pl-3 pr-9 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 w-full focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               <button
                 type="button"
@@ -1048,7 +1046,7 @@ export function ToolSettingsPanel({
           )}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:justify-end">
+        <div className="flex flex-col gap-2">
           {disabledHint && (
             <span className="text-[11px] text-amber-700 dark:text-amber-300">
               {disabledHint}
@@ -1058,7 +1056,7 @@ export function ToolSettingsPanel({
             type="button"
             disabled={isDisabled}
             onClick={onExecute}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <Play className="w-4 h-4 shrink-0" />
             <span>{isProcessing ? 'Procesando...' : actionLabel}</span>

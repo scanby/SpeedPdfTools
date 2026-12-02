@@ -51,7 +51,6 @@ import {
   generateUninstallRegistryScript,
 } from './core/windowsShell';
 import {
-  AppSection,
   BatchConvertMode,
   CompressionSettings,
   ImageExportSettings,
@@ -172,7 +171,6 @@ export default function App() {
     return saved === 'light' ? 'light' : 'dark';
   });
 
-  const [activeSection, setActiveSection] = useState<AppSection>('workspace');
   const [activeTool, setActiveTool] = useState<PdfToolId>('compress');
   const [queue, setQueue] = useState<QueueFileItem[]>([]);
   const [outputs, setOutputs] = useState<ProcessedOutput[]>([]);
@@ -381,35 +379,12 @@ export default function App() {
     }
   };
 
-  const handleSelectSection = (section: AppSection) => {
-    if (progress.active) return;
-    setActiveSection(section);
-    if (
-      section === 'workspace' &&
-      !['compress', 'merge', 'organize', 'rotate', 'protect', 'unlock', 'vault'].includes(activeTool)
-    ) {
-      setActiveTool('compress');
-    } else if (
-      section === 'converter' &&
-      !['batch-to-pdf', 'pdf-to-img', 'img-to-pdf', 'pdf-to-word', 'word-to-pdf'].includes(
-        activeTool
-      )
-    ) {
-      setActiveTool('pdf-to-word');
-    }
-  };
-
   const handleSelectTool = (tool: PdfToolId) => {
     if (progress.active) return;
     setActiveTool(tool);
     setErrorMessage(null);
     setContextBanner(null);
     setOutputs([]);
-    if (['compress', 'merge', 'organize', 'rotate', 'protect', 'unlock', 'vault'].includes(tool)) {
-      setActiveSection('workspace');
-    } else {
-      setActiveSection('converter');
-    }
     if (tool === 'organize' && organizerFiles.length === 0) {
       const queuedPdfs = queue.filter((q) => q.kind === 'pdf').map((q) => q.file);
       if (queuedPdfs.length > 0) {
@@ -1787,9 +1762,16 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <TopBar
-        activeSection={activeSection}
-        onSelectSection={handleSelectSection}
+        theme={theme}
+        onSetTheme={setTheme}
         onTriggerFilePicker={() => fileInputRef.current?.click()}
+        onOpenUpdates={() => setIsUpdateModalOpen(true)}
+        onOpenWindowsIntegration={() => {
+          setShellFeedback(null);
+          setIsShellModalOpen(true);
+        }}
+        windowsShellActive={shellStatus ? shellStatus.integrated : null}
+        isProcessing={progress.active}
       />
 
       <input
@@ -1802,23 +1784,18 @@ export default function App() {
       />
 
       <main className="flex-1 flex flex-col">
-        <div className="flex-1 max-w-[1440px] w-full mx-auto flex flex-col lg:flex-row">
+        <div className="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row">
           <WorkspaceSidebar
             activeTool={activeTool}
             onSelectTool={handleSelectTool}
-            theme={theme}
-            onSetTheme={setTheme}
-            onOpenUpdates={() => setIsUpdateModalOpen(true)}
-            onOpenWindowsIntegration={() => {
-              setShellFeedback(null);
-              setIsShellModalOpen(true);
-            }}
-            windowsShellActive={shellStatus ? shellStatus.integrated : null}
+            isProcessing={progress.active}
           />
 
-            <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-5">
+          <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-7 flex flex-col xl:flex-row xl:items-start gap-6">
+            {/* Center Stage: Header, Results/Progress & Document Workspace */}
+            <div className="flex-1 min-w-0 space-y-5">
               {/* Minimalist Tool Header */}
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
                 <div className="space-y-1 max-w-2xl">
                   <h1 className="text-xl font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance">
                     {currentMeta.title}
@@ -1830,12 +1807,12 @@ export default function App() {
 
                 {activeTool === 'organize'
                   ? organizerFiles.length > 0 && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                      <div className="text-xs font-medium px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                         {organizerPages.length} pág(s) · {organizerFiles.length} PDF(s)
                       </div>
                     )
                   : queue.length > 0 && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                      <div className="text-xs font-medium px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                         {queue.length} archivo(s) · {formatBytes(totalQueueBytes)}
                       </div>
                     )}
@@ -1853,6 +1830,14 @@ export default function App() {
                   </button>
                 </div>
               )}
+
+              <OutputPanel
+                progress={progress}
+                outputs={outputs}
+                errorMessage={errorMessage}
+                onDismissError={() => setErrorMessage(null)}
+                onDismissOutputs={() => setOutputs([])}
+              />
 
               {activeTool === 'organize' ? (
                 <OrganizePagesGrid
@@ -1901,7 +1886,10 @@ export default function App() {
                   acceptedHint={currentMeta.acceptedHint}
                 />
               )}
+            </div>
 
+            {/* Right Inspector: Sticky Settings & Primary Action */}
+            <div className="w-full xl:w-[370px] shrink-0 xl:sticky xl:top-20">
               <ToolSettingsPanel
                 activeTool={activeTool}
                 hasFiles={queue.length > 0}
@@ -1947,16 +1935,9 @@ export default function App() {
                   void handleExecuteActiveTool();
                 }}
               />
-
-              <OutputPanel
-                progress={progress}
-                outputs={outputs}
-                errorMessage={errorMessage}
-                onDismissError={() => setErrorMessage(null)}
-                onDismissOutputs={() => setOutputs([])}
-              />
             </div>
           </div>
+        </div>
       </main>
 
       {isShellModalOpen && (

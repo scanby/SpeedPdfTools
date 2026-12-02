@@ -119,28 +119,32 @@ export function FileQueuePanel({
         onDragOver={handleDropzoneDragOver}
         onDragLeave={handleDropzoneDragLeave}
         onDrop={handleDropzoneDrop}
-        className={`rounded-xl border border-dashed p-6 transition-colors ${
+        className={`rounded-xl border border-dashed transition-colors ${
+          items.length === 0 ? 'p-8 text-center sm:text-left' : 'p-4'
+        } ${
           isExternalDragging
             ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/30'
             : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/60 hover:border-slate-400 dark:hover:border-slate-600'
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3.5">
+            <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 flex items-center justify-center shrink-0">
               <Upload className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Arrastra y suelta tus archivos aquí para procesarlos en el dispositivo
+                {items.length === 0
+                  ? 'Arrastra y suelta tus archivos aquí para comenzar'
+                  : 'Arrastra más archivos aquí para agregarlos a la cola'}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {acceptedHint} · Optimizado para archivos grandes por lotes
+                {acceptedHint} · Procesamiento local por lotes
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center justify-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onLoadSample}
@@ -153,7 +157,7 @@ export function FileQueuePanel({
         </div>
       </div>
 
-      {items.length > 0 ? (
+      {items.length > 0 && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
@@ -181,7 +185,7 @@ export function FileQueuePanel({
             </button>
           </div>
 
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
             {items.map((item, idx) => {
               const rotation = item.rotation ?? 0;
               const isSideways = rotation === 90 || rotation === 270;
@@ -336,15 +340,6 @@ export function FileQueuePanel({
               );
             })}
           </div>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/30 px-6 py-8 text-center">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            No hay archivos cargados todavía
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Usa &ldquo;Cargar archivos&rdquo; en la barra superior, arrastra documentos o pulsa &ldquo;Cargar muestra&rdquo; para probar al instante.
-          </p>
         </div>
       )}
     </section>

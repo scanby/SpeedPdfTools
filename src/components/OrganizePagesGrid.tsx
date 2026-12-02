@@ -311,7 +311,7 @@ export function OrganizePagesGrid({
         </div>
       </div>
 
-      {sourceFiles.length > 0 ? (
+      {sourceFiles.length > 0 && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 overflow-hidden">
           {/* Header summary & global organizer controls */}
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
@@ -594,15 +594,6 @@ export function OrganizePagesGrid({
               </button>
             </div>
           )}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/30 px-6 py-8 text-center">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            Carga uno o más PDFs para ver sus páginas en cuadrícula por color
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Puedes probar al instante con &ldquo;Cargar muestra (2 PDFs)&rdquo; para ver un archivo en amarillo y otro en azul pastel.
-          </p>
         </div>
       )}
     </section>
