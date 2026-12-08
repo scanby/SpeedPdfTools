@@ -1,16 +1,21 @@
-import { Eye, EyeOff, Lock, Play, RotateCw, ShieldCheck, Unlock } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Lock, Play, RotateCw, ShieldCheck, Trash2, Unlock } from 'lucide-react';
+import { DragEvent, useMemo, useState } from 'react';
 import {
   BatchConvertMode,
   CompressionPreset,
   CompressionSettings,
   ImageExportSettings,
   ImageToPdfSettings,
+  OrganizerPageItem,
+  OrganizerSourceFile,
   PdfToolId,
   ProtectPdfSettings,
   UnlockPdfSettings,
   WordConversionSettings,
 } from '../types/speedpdf';
+import { getFileColorTheme } from './OrganizePagesGrid';
+
+const ORG_FILE_DRAG_MIME = 'application/x-speedpdf-org-file';
 
 interface ToolSettingsPanelProps {
   activeTool: PdfToolId;
@@ -29,6 +34,11 @@ interface ToolSettingsPanelProps {
   onChangeOrganizeStripMetadata: (val: boolean) => void;
   organizerPageCount: number;
   organizerFileCount: number;
+  organizerFiles: OrganizerSourceFile[];
+  organizerPages: OrganizerPageItem[];
+  onReorderOrganizerFile: (fromId: string, toId: string) => void;
+  onMoveOrganizerFileStep: (id: string, delta: -1 | 1) => void;
+  onRemoveOrganizerFile: (id: string) => void;
   rotateStripMetadata: boolean;
   onChangeRotateStripMetadata: (val: boolean) => void;
   onRotateAll: (deltaDegrees: number) => void;
@@ -115,6 +125,11 @@ export function ToolSettingsPanel({
   onChangeOrganizeStripMetadata,
   organizerPageCount,
   organizerFileCount,
+  organizerFiles,
+  organizerPages,
+  onReorderOrganizerFile,
+  onMoveOrganizerFileStep,
+  onRemoveOrganizerFile,
   rotateStripMetadata,
   onChangeRotateStripMetadata,
   onRotateAll,
@@ -145,6 +160,58 @@ export function ToolSettingsPanel({
   const [showProtectPassword, setShowProtectPassword] = useState(false);
   const [showVaultPassword, setShowVaultPassword] = useState(false);
   const [confirmOpenPassword, setConfirmOpenPassword] = useState('');
+  const [draggedOrgFileId, setDraggedOrgFileId] = useState<string | null>(null);
+  const [dropOrgFileId, setDropOrgFileId] = useState<string | null>(null);
+
+  const activePagesByOrgFile = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of organizerPages) {
+      map.set(p.sourceFileId, (map.get(p.sourceFileId) ?? 0) + 1);
+    }
+    return map;
+  }, [organizerPages]);
+
+  const isInternalOrgFileDrag = (e: DragEvent<HTMLElement>) =>
+    Boolean(draggedOrgFileId) || e.dataTransfer.types.includes(ORG_FILE_DRAG_MIME);
+
+  const handleOrgFileDragStart = (e: DragEvent<HTMLDivElement>, id: string) => {
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('button, input, select, textarea, a, label')) {
+      e.preventDefault();
+      return;
+    }
+    setDraggedOrgFileId(id);
+    setDropOrgFileId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(ORG_FILE_DRAG_MIME, id);
+  };
+
+  const handleOrgFileDragOver = (e: DragEvent<HTMLDivElement>, id: string) => {
+    if (!isInternalOrgFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropOrgFileId !== id) {
+      setDropOrgFileId(id);
+    }
+  };
+
+  const handleOrgFileDrop = (e: DragEvent<HTMLDivElement>, targetId: string) => {
+    if (!isInternalOrgFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceId = draggedOrgFileId || e.dataTransfer.getData(ORG_FILE_DRAG_MIME);
+    if (sourceId && sourceId !== targetId) {
+      onReorderOrganizerFile(sourceId, targetId);
+    }
+    setDraggedOrgFileId(null);
+    setDropOrgFileId(null);
+  };
+
+  const handleOrgFileDragEnd = () => {
+    setDraggedOrgFileId(null);
+    setDropOrgFileId(null);
+  };
 
   const applyPreset = (preset: (typeof COMPRESSION_PRESETS)[number]) => {
     onChangeCompression({
@@ -414,6 +481,101 @@ export function ToolSettingsPanel({
               </span>
             )}
           </div>
+
+          {organizerFiles.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Orden por archivo ({organizerFiles.length})
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Mueve bloques completos
+                </span>
+              </div>
+
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                {organizerFiles.map((sf, idx) => {
+                  const color = getFileColorTheme(sf.colorIndex);
+                  const activeCount = activePagesByOrgFile.get(sf.id) ?? 0;
+                  const isDragged = draggedOrgFileId === sf.id;
+                  const isDropTarget = dropOrgFileId === sf.id && draggedOrgFileId !== sf.id;
+
+                  return (
+                    <div
+                      key={sf.id}
+                      draggable={organizerFiles.length > 1}
+                      onDragStart={(e) => handleOrgFileDragStart(e, sf.id)}
+                      onDragOver={(e) => handleOrgFileDragOver(e, sf.id)}
+                      onDrop={(e) => handleOrgFileDrop(e, sf.id)}
+                      onDragEnd={handleOrgFileDragEnd}
+                      className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 transition-all select-none ${
+                        organizerFiles.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
+                      } ${color.legendCard} ${
+                        isDragged
+                          ? 'opacity-45 scale-[0.98]'
+                          : isDropTarget
+                          ? 'ring-2 ring-blue-500/80'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {organizerFiles.length > 1 && (
+                          <GripVertical className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                        )}
+                        <span
+                          aria-hidden="true"
+                          className={`w-2.5 h-2.5 rounded-sm border shrink-0 ${color.swatchBg}`}
+                        />
+                        <span className="text-[11px] font-mono font-bold tabular-nums opacity-75 shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium truncate" title={sf.name}>
+                            {sf.name}
+                          </div>
+                          <div className="text-[11px] opacity-80 tabular-nums">
+                            {activeCount}/{sf.pageCount} pág(s)
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => onMoveOrganizerFileStep(sf.id, -1)}
+                          title="Subir archivo en el orden"
+                          aria-label={`Subir ${sf.name}`}
+                          className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-30 transition-colors"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === organizerFiles.length - 1}
+                          onClick={() => onMoveOrganizerFileStep(sf.id, 1)}
+                          title="Bajar archivo en el orden"
+                          aria-label={`Bajar ${sf.name}`}
+                          className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-30 transition-colors"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveOrganizerFile(sf.id)}
+                          title="Quitar archivo"
+                          aria-label={`Quitar ${sf.name}`}
+                          className="p-1 rounded hover:bg-red-500/20 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

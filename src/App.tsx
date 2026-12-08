@@ -388,6 +388,13 @@ export default function App() {
           () => sessionId !== organizerSessionRef.current
         );
       } catch (err) {
+        setOrganizerPages((prev) =>
+          prev.map((p) =>
+            p.sourceFileId === sourceFileId && p.thumbnailStatus === 'loading'
+              ? { ...p, thumbnailStatus: 'failed' }
+              : p
+          )
+        );
         setErrorMessage(
           err instanceof Error
             ? `No se pudo abrir ${file.name}: ${err.message}`
@@ -611,6 +618,51 @@ export default function App() {
       }
       return next;
     });
+  };
+
+  const rebuildOrganizerPagesByFileOrder = (
+    orderedFiles: OrganizerSourceFile[],
+    prevPages: OrganizerPageItem[]
+  ): OrganizerPageItem[] => {
+    const pagesByFile = new Map<string, OrganizerPageItem[]>();
+    for (const p of prevPages) {
+      const list = pagesByFile.get(p.sourceFileId) ?? [];
+      list.push(p);
+      pagesByFile.set(p.sourceFileId, list);
+    }
+    const nextPages: OrganizerPageItem[] = [];
+    for (const sf of orderedFiles) {
+      const filePages = pagesByFile.get(sf.id);
+      if (filePages) nextPages.push(...filePages);
+    }
+    return nextPages;
+  };
+
+  const handleReorderOrganizerFile = (fromFileId: string, toFileId: string) => {
+    if (fromFileId === toFileId) return;
+    const currentFiles = organizerFilesRef.current;
+    const fromIdx = currentFiles.findIndex((sf) => sf.id === fromFileId);
+    const toIdx = currentFiles.findIndex((sf) => sf.id === toFileId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const nextFiles = [...currentFiles];
+    const [moved] = nextFiles.splice(fromIdx, 1);
+    nextFiles.splice(toIdx, 0, moved);
+    setOrganizerFiles(nextFiles);
+    setOrganizerPages((prev) => rebuildOrganizerPagesByFileOrder(nextFiles, prev));
+  };
+
+  const handleMoveOrganizerFileStep = (fileId: string, delta: -1 | 1) => {
+    const currentFiles = organizerFilesRef.current;
+    const idx = currentFiles.findIndex((sf) => sf.id === fileId);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= currentFiles.length) return;
+
+    const nextFiles = [...currentFiles];
+    const [moved] = nextFiles.splice(idx, 1);
+    nextFiles.splice(targetIdx, 0, moved);
+    setOrganizerFiles(nextFiles);
+    setOrganizerPages((prev) => rebuildOrganizerPagesByFileOrder(nextFiles, prev));
   };
 
   const handleGroupOrganizerByFile = () => {
@@ -1955,6 +2007,11 @@ export default function App() {
                 onChangeOrganizeStripMetadata={setOrganizeStripMetadata}
                 organizerPageCount={organizerPages.length}
                 organizerFileCount={organizerFiles.length}
+                organizerFiles={organizerFiles}
+                organizerPages={organizerPages}
+                onReorderOrganizerFile={handleReorderOrganizerFile}
+                onMoveOrganizerFileStep={handleMoveOrganizerFileStep}
+                onRemoveOrganizerFile={handleRemoveOrganizerFile}
                 rotateStripMetadata={rotateStripMetadata}
                 onChangeRotateStripMetadata={setRotateStripMetadata}
                 onRotateAll={handleRotateAll}
