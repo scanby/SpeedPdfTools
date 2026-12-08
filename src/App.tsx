@@ -260,6 +260,9 @@ export default function App() {
   const organizerSessionRef = useRef(0);
   const organizerColorCounterRef = useRef(0);
   const organizerThumbCacheRef = useRef<Map<string, Record<number, string>>>(new Map());
+  const organizerFilesRef = useRef<OrganizerSourceFile[]>([]);
+  organizerFilesRef.current = organizerFiles;
+  const lastShellOrganizeRef = useRef<{ sourceDir: string; timestamp: number } | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -284,18 +287,17 @@ export default function App() {
     };
   }, []);
 
+  const MAX_ORGANIZE_FILES = 30;
+
   const addPdfFilesToOrganizer = async (fileList: FileList | File[], replace = false) => {
     setErrorMessage(null);
     const incoming = Array.from(fileList);
-    const pdfFiles = incoming.filter((f) => detectFileKind(f) === 'pdf');
-    if (pdfFiles.length === 0) {
+    const rawPdfFiles = incoming.filter((f) => detectFileKind(f) === 'pdf');
+    if (rawPdfFiles.length === 0) {
       if (incoming.length > 0) {
         setErrorMessage('Solo se admiten archivos PDF (.pdf) en el módulo Ordenar PDF.');
       }
       return;
-    }
-    if (pdfFiles.length < incoming.length) {
-      setErrorMessage('Algunos archivos no eran PDF y fueron omitidos en el organizador.');
     }
 
     if (replace) {
@@ -307,9 +309,27 @@ export default function App() {
       setOutputs([]);
     }
 
-    const sessionId = organizerSessionRef.current;
+    const existingFiles = replace ? [] : organizerFilesRef.current;
+    const existingKeys = new Set(existingFiles.map((f) => `${f.name}::${f.size}`));
+    const remainingSlots = Math.max(0, MAX_ORGANIZE_FILES - existingFiles.length);
+    const deduped = rawPdfFiles.filter((f) => !existingKeys.has(`${f.name}::${f.size}`));
+    const pdfFiles = deduped.slice(0, remainingSlots);
 
-    for (const file of pdfFiles) {
+    if (rawPdfFiles.length < incoming.length) {
+      setErrorMessage('Algunos archivos no eran PDF y fueron omitidos en el organizador.');
+    } else if (deduped.length > remainingSlots) {
+      setErrorMessage(
+        `El límite máximo en Ordenar PDF es de ${MAX_ORGANIZE_FILES} archivos. Se cargaron los primeros ${MAX_ORGANIZE_FILES}.`
+      );
+    }
+
+    if (pdfFiles.length === 0) return;
+
+    const sessionId = organizerSessionRef.current;
+    const FILE_CONCURRENCY = 3;
+    let nextIdx = 0;
+
+    const processOnePdf = async (file: File) => {
       if (sessionId !== organizerSessionRef.current) return;
       const sourceFileId = crypto.randomUUID();
       setOrganizerLoadingCount((c) => c + 1);
@@ -376,7 +396,17 @@ export default function App() {
       } finally {
         setOrganizerLoadingCount((c) => Math.max(0, c - 1));
       }
-    }
+    };
+
+    const workers = Array.from({ length: Math.min(FILE_CONCURRENCY, pdfFiles.length) }, async () => {
+      while (nextIdx < pdfFiles.length) {
+        const idx = nextIdx++;
+        if (sessionId !== organizerSessionRef.current) return;
+        await processOnePdf(pdfFiles[idx]);
+      }
+    });
+
+    await Promise.all(workers);
   };
 
   const handleSelectTool = (tool: PdfToolId) => {
@@ -420,33 +450,42 @@ export default function App() {
       return newItems;
     }
 
-    // Inspect PDFs and images asynchronously without blocking UI
-    for (const item of newItems) {
-      try {
-        if (item.kind === 'pdf') {
-          const info = await inspectPdfFile(item.file);
-          setQueue((prev) =>
-            prev.map((q) =>
-              q.id === item.id
-                ? {
-                    ...q,
-                    pageCount: info.pageCount,
-                    thumbnailUrl: info.thumbnailUrl,
-                    requiresPassword: info.requiresPassword,
-                  }
-                : q
-            )
-          );
-        } else if (item.kind === 'image') {
-          const info = await inspectImageFile(item.file);
-          setQueue((prev) =>
-            prev.map((q) => (q.id === item.id ? { ...q, thumbnailUrl: info.thumbnailUrl } : q))
-          );
+    // Inspect PDFs and images concurrently without blocking UI
+    const QUEUE_CONCURRENCY = 3;
+    let nextQueueIdx = 0;
+    const inspectWorkers = Array.from(
+      { length: Math.min(QUEUE_CONCURRENCY, newItems.length) },
+      async () => {
+        while (nextQueueIdx < newItems.length) {
+          const item = newItems[nextQueueIdx++];
+          try {
+            if (item.kind === 'pdf') {
+              const info = await inspectPdfFile(item.file);
+              setQueue((prev) =>
+                prev.map((q) =>
+                  q.id === item.id
+                    ? {
+                        ...q,
+                        pageCount: info.pageCount,
+                        thumbnailUrl: info.thumbnailUrl,
+                        requiresPassword: info.requiresPassword,
+                      }
+                    : q
+                )
+              );
+            } else if (item.kind === 'image') {
+              const info = await inspectImageFile(item.file);
+              setQueue((prev) =>
+                prev.map((q) => (q.id === item.id ? { ...q, thumbnailUrl: info.thumbnailUrl } : q))
+              );
+            }
+          } catch {
+            // Keep item in queue even if preview generation fails
+          }
         }
-      } catch {
-        // Keep item in queue even if preview generation fails
       }
-    }
+    );
+    await Promise.all(inspectWorkers);
 
     return newItems;
   };
@@ -1278,13 +1317,22 @@ export default function App() {
       handleSelectTool(targetTool);
 
       if (targetTool === 'organize') {
+        const now = Date.now();
+        const prevShell = lastShellOrganizeRef.current;
+        const shouldAppend = Boolean(
+          prevShell &&
+            prevShell.sourceDir === payload.sourceDir &&
+            now - prevShell.timestamp < 10_000
+        );
+        lastShellOrganizeRef.current = { sourceDir: payload.sourceDir, timestamp: now };
+
         await bridge.showMainWindow();
         setContextBanner(
           `Cargando ${files.length} PDF(s) en Ordenar páginas (${payload.sourceDir})...`
         );
-        await addPdfFilesToOrganizer(files, true);
+        await addPdfFilesToOrganizer(files, !shouldAppend);
         setContextBanner(
-          `PDF(s) cargados en Ordenar páginas desde el Explorador de Windows (${payload.sourceDir}).`
+          `${organizerFilesRef.current.length} PDF(s) cargados en Ordenar páginas desde el Explorador de Windows (${payload.sourceDir}).`
         );
         return;
       }

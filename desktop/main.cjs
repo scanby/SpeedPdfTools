@@ -652,6 +652,8 @@ function flushLaunchBatch() {
   }
 }
 
+const MAX_SHELL_BATCH_FILES = 30;
+
 function enqueueLaunchPayload(payload) {
   if (!payload) return;
 
@@ -668,7 +670,7 @@ function enqueueLaunchPayload(payload) {
     launchBatch.customUi === payload.customUi
   ) {
     const merged = new Set([...launchBatch.files, ...payload.files]);
-    launchBatch.files = Array.from(merged);
+    launchBatch.files = Array.from(merged).slice(0, MAX_SHELL_BATCH_FILES);
   } else {
     if (launchBatch && launchBatchTimer) {
       clearTimeout(launchBatchTimer);
@@ -676,7 +678,7 @@ function enqueueLaunchPayload(payload) {
     }
     launchBatch = {
       ...payload,
-      files: Array.from(new Set(payload.files)),
+      files: Array.from(new Set(payload.files)).slice(0, MAX_SHELL_BATCH_FILES),
     };
   }
 
@@ -693,7 +695,14 @@ function enqueueLaunchPayload(payload) {
   if (launchBatchTimer) {
     clearTimeout(launchBatchTimer);
   }
-  const batchWindowMs = process.env.PORTABLE_EXECUTABLE_FILE ? 900 : 550;
+  const isCustomOrOrganize = Boolean(launchBatch?.customUi || launchBatch?.mode === 'organize');
+  const batchWindowMs = process.env.PORTABLE_EXECUTABLE_FILE
+    ? isCustomOrOrganize
+      ? 1600
+      : 1000
+    : isCustomOrOrganize
+    ? 1250
+    : 650;
   launchBatchTimer = setTimeout(flushLaunchBatch, batchWindowMs);
 }
 

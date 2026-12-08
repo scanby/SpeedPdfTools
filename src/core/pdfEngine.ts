@@ -152,12 +152,13 @@ export function computeClampedRenderViewport(
 export async function renderPageToCanvas(
   page: PdfPageHandle,
   viewport: ReturnType<PdfPageHandle['getViewport']>,
-  alpha = false
+  alpha = false,
+  fastThumbnail = false
 ): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.floor(viewport.width));
   canvas.height = Math.max(1, Math.floor(viewport.height));
-  const ctx = canvas.getContext('2d', { alpha, willReadFrequently: true });
+  const ctx = canvas.getContext('2d', { alpha, willReadFrequently: !fastThumbnail });
 
   if (!ctx) {
     releaseCanvas(canvas);
@@ -165,7 +166,7 @@ export async function renderPageToCanvas(
   }
 
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = fastThumbnail ? 'low' : 'high';
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -174,7 +175,9 @@ export async function renderPageToCanvas(
     canvasContext: ctx,
     viewport,
     background: '#ffffff',
-    annotationMode: pdfjsLib.AnnotationMode.ENABLE,
+    annotationMode: fastThumbnail
+      ? pdfjsLib.AnnotationMode.DISABLE
+      : pdfjsLib.AnnotationMode.ENABLE,
   }).promise;
 
   return canvas;
@@ -326,17 +329,23 @@ export async function inspectPdfFile(file: File): Promise<{
 
     if (pageCount > 0) {
       const page = await pdf.getPage(1);
-      const viewport = page.getViewport({ scale: 1, rotation: snapRotation90(page.rotate || 0) });
-      const targetWidth = 140;
+      const rot = snapRotation90(page.rotate || 0);
+      const viewport = page.getViewport({ scale: 1, rotation: rot });
+      const targetWidth = 120;
       const scale = Math.min(
         targetWidth / Math.max(1, viewport.width),
         MAX_THUMB_SIDE / Math.max(1, viewport.height)
       );
-      const scaled = page.getViewport({ scale: Math.max(0.05, scale), rotation: snapRotation90(page.rotate || 0) });
+      const scaled = page.getViewport({ scale: Math.max(0.05, scale), rotation: rot });
 
-      const canvas = await renderPageToCanvas(page, scaled, false);
+      const canvas = await Promise.race([
+        renderPageToCanvas(page, scaled, false, true),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Thumbnail timeout')), 6000)
+        ),
+      ]);
       try {
-        thumbnailUrl = canvas.toDataURL('image/jpeg', 0.72);
+        thumbnailUrl = canvas.toDataURL('image/jpeg', 0.62);
       } finally {
         releaseCanvas(canvas);
         page.cleanup();
@@ -1269,6 +1278,7 @@ export async function openPdfForOrganizerAndRenderThumbnails(
     let pendingThumbs: Record<number, string> = {};
     let pendingFailed: number[] = [];
     let pendingCount = 0;
+    let firstFlushDone = false;
 
     const flushBatch = () => {
       if (pendingCount === 0 || isCancelled?.()) return;
@@ -1277,36 +1287,51 @@ export async function openPdfForOrganizerAndRenderThumbnails(
       pendingThumbs = {};
       pendingFailed = [];
       pendingCount = 0;
+      firstFlushDone = true;
       onBatchRendered(thumbs, failed);
     };
 
-    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+    const PAGE_CONCURRENCY = 3;
+    for (let start = 1; start <= totalPages; start += PAGE_CONCURRENCY) {
       if (isCancelled?.()) break;
+      const end = Math.min(totalPages, start + PAGE_CONCURRENCY - 1);
+      const batchNums: number[] = [];
+      for (let p = start; p <= end; p++) batchNums.push(p);
 
-      try {
-        const page = await pdf.getPage(pageNum);
-        const rot = snapRotation90(page.rotate || 0);
-        const baseViewport = page.getViewport({ scale: 1, rotation: rot });
-        const targetWidth = 144;
-        const scale = Math.min(
-          targetWidth / Math.max(1, baseViewport.width),
-          MAX_THUMB_SIDE / Math.max(1, baseViewport.height)
-        );
-        const viewport = page.getViewport({ scale: Math.max(0.05, scale), rotation: rot });
-        const canvas = await renderPageToCanvas(page, viewport, false);
-        try {
-          pendingThumbs[pageNum] = canvas.toDataURL('image/jpeg', 0.7);
-          pendingCount += 1;
-        } finally {
-          releaseCanvas(canvas);
-          page.cleanup();
-        }
-      } catch {
-        pendingFailed.push(pageNum);
-        pendingCount += 1;
-      }
+      await Promise.all(
+        batchNums.map(async (pageNum) => {
+          if (isCancelled?.()) return;
+          try {
+            const page = await pdf.getPage(pageNum);
+            const rot = snapRotation90(page.rotate || 0);
+            const baseViewport = page.getViewport({ scale: 1, rotation: rot });
+            const targetWidth = 120;
+            const scale = Math.min(
+              targetWidth / Math.max(1, baseViewport.width),
+              MAX_THUMB_SIDE / Math.max(1, baseViewport.height)
+            );
+            const viewport = page.getViewport({ scale: Math.max(0.05, scale), rotation: rot });
+            const canvas = await Promise.race([
+              renderPageToCanvas(page, viewport, false, true),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error('Thumbnail timeout')), 6000)
+              ),
+            ]);
+            try {
+              pendingThumbs[pageNum] = canvas.toDataURL('image/jpeg', 0.62);
+              pendingCount += 1;
+            } finally {
+              releaseCanvas(canvas);
+              page.cleanup();
+            }
+          } catch {
+            pendingFailed.push(pageNum);
+            pendingCount += 1;
+          }
+        })
+      );
 
-      if (pendingCount >= 4 || pageNum === totalPages) {
+      if (!firstFlushDone || pendingCount >= 6 || end === totalPages) {
         flushBatch();
       }
       await yieldToMain();
